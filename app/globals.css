@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --color-ink: #1c1330;
+  --color-paper: #fff8ee;
+  --color-flash: #ff4d2e;
+  --color-lilac: #cdb8ff;
+}
+body { background: #fff8ee; color: #1c1330; }
+:focus-visible { outline: 3px solid #ff4d2e; outline-offset: 3px; }
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(1.08); }
+  to { opacity: 1; transform: none; }
+}
+.pop { animation: pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }

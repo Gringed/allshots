@@ -1,0 +1,36 @@
+# Allshots (nom provisoire)
+
+Les invités scannent un QR code, leurs photos s'affichent en direct sur la télé, l'organisateur télécharge tout.
+
+## Essayer en local, sans Supabase
+```
+npm install
+npm run dev
+```
+Ouvre http://localhost:3000. Les photos vont dans `.data/`. Un téléphone ne pourra pas ouvrir une adresse `localhost` : pour le vrai test, mets en ligne.
+
+## Mettre en ligne
+1. Crée un projet Supabase et colle `supabase/schema.sql` dans SQL Editor.
+2. Pousse ce dossier sur GitHub et importe-le dans Vercel.
+3. Ajoute les variables de `.env.example` :
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY` (clé secrète, jamais de préfixe `NEXT_PUBLIC_`)
+   - `CREATE_CODE` (un code à toi, pour que personne d'autre ne crée de soirée)
+4. Redéploie, puis crée une soirée de test.
+
+## À tester avant la soirée
+- Envoyer 5 photos depuis un iPhone et un Android, en 4G et en wifi.
+- Ouvrir le mur sur l'ordinateur branché à la télé, bouton « Plein écran ».
+- Masquer une photo, puis télécharger le zip et l'ouvrir.
+- Vérifier la limite de stockage de ton offre Supabase : compte environ 4 Mo par photo.
+
+## Où changer quoi
+- Nom et limites : `lib/config.ts`
+- Couleurs : `app/globals.css`
+- Mise en page du mur : `LAYOUTS` dans `components/wall.tsx`
+- Autre stockage (R2 par exemple) : l'interface `Store` dans `lib/store.ts`
+
+## Bon à savoir
+- Le mur se rafraîchit toutes les 4 secondes, sans Supabase Realtime : plus simple et plus solide pour un premier test.
+- Pas de vidéo, pas de compte, pas de limite de débit sur les envois.
+- Les originaux gardent leurs métadonnées (lieu compris) et ne sont visibles que par l'organisateur.
