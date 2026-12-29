@@ -227,3 +227,8 @@ dialog.viewer::backdrop { background: rgb(22 14 39 / 0.97); }
 
 /* Pas de barre de défilement derrière le diaporama. */
 html:has(dialog[aria-label="Diaporama"][open]) { overflow: hidden; }
+
+/* Page 404 : le chiffre apparaît comme dans un bain de développement. */
+@keyframes develop { from { opacity: 0; filter: blur(14px); } to { opacity: 1; filter: blur(0); } }
+.develop { animation: develop 2.4s 0.3s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .develop { animation: none; } }

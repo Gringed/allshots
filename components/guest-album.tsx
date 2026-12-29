@@ -22,7 +22,7 @@ function save(blob: Blob, filename: string) {
 
 // Enregistre la photo affichée sur l'appareil.
 async function keep(p: Pic) {
-  const res = await fetch(p.url);
+  const res = await fetch(p.url, { cache: "no-store" });
   if (!res.ok) throw new Error();
   save(await res.blob(), `photo-${p.id.slice(0, 8)}.jpg`);
 }

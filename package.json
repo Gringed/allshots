@@ -11,6 +11,7 @@
     "@fontsource-variable/bricolage-grotesque": "^6.0.2",
     "@fontsource/instrument-serif": "^6.0.0",
     "@supabase/supabase-js": "^2.121.0",
+    "aws4fetch": "^1.0.20",
     "client-zip": "^2.6.0",
     "next": "16.5.3",
     "qrcode": "^1.5.4",

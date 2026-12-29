@@ -2,9 +2,9 @@ import { promises as fs } from "fs";
 import path from "path";
 import { fail } from "@/lib/auth";
 import { store, usesSupabase } from "@/lib/store";
-import { localFile } from "@/lib/store-local";
+import { localFile } from "@/lib/files-local";
 
-// Sert uniquement au mode local (sans Supabase).
+// Sert les fichiers du disque, en mode local uniquement.
 type Ctx = { params: Promise<{ path: string[] }> };
 const OK = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/(thumb\.jpg|original\.(jpg|png|webp))$/;
 

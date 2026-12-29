@@ -1,24 +1,22 @@
 import "server-only";
 import { promises as fs } from "fs";
 import path from "path";
-import type { Ev, Photo, Store } from "./store";
+import type { Db, Ev, Photo } from "./store";
 
-// Stockage sur disque, pour essayer l'appli sans Supabase. Jamais pour la prod.
+// Base dans un fichier, pour essayer l'appli sans Supabase. Jamais pour la prod.
 const ROOT = path.join(/*turbopackIgnore: true*/ process.cwd(), ".data");
 const DB = path.join(ROOT, "db.json");
-type Db = { events: Ev[]; photos: Photo[] };
-
-export const localFile = (p: string) => path.join(ROOT, "files", p);
+type Data = { events: Ev[]; photos: Photo[] };
 
 let queue: Promise<unknown> = Promise.resolve();
-async function read(): Promise<Db> {
+async function read(): Promise<Data> {
   try {
     return JSON.parse(await fs.readFile(DB, "utf8"));
   } catch {
     return { events: [], photos: [] };
   }
 }
-function tx<T>(fn: (db: Db) => T): Promise<T> {
+function tx<T>(fn: (db: Data) => T): Promise<T> {
   const run = queue.then(async () => {
     const db = await read();
     const r = fn(db);
@@ -31,7 +29,7 @@ function tx<T>(fn: (db: Db) => T): Promise<T> {
   return run;
 }
 
-export const localStore: Store = {
+export const localStore: Db = {
   createEvent: (e) => tx((db) => void db.events.push(e)),
   getEvent: async (slug) => (await read()).events.find((e) => e.slug === slug) ?? null,
   renameEvent: (id, name) =>
@@ -44,27 +42,17 @@ export const localStore: Store = {
       const e = db.events.find((x) => x.id === id);
       if (e) e.closed = closed;
     }),
-  async deleteEvent(e) {
-    await fs.rm(localFile(e.id), { recursive: true, force: true });
-    await tx((db) => {
+  deleteRows: (e) =>
+    tx((db) => {
       db.events = db.events.filter((x) => x.id !== e.id);
       db.photos = db.photos.filter((x) => x.event_id !== e.id);
-    });
-  },
+    }),
   countPhotos: async (id) => (await read()).photos.filter((p) => p.event_id === id).length,
   addPhotos: (p) => tx((db) => void db.photos.push(...p)),
-  async confirm(eventId, ids) {
-    const ok: string[] = [];
-    for (const id of ids) {
-      const names = await fs.readdir(localFile(`${eventId}/${id}`)).catch((): string[] => []);
-      if (names.includes("thumb.jpg") && names.some((n) => n.startsWith("original."))) ok.push(id);
-    }
-    return tx((db) => {
-      const hit = db.photos.filter((p) => p.event_id === eventId && ok.includes(p.id));
-      hit.forEach((p) => (p.ready = true));
-      return hit.length;
-    });
-  },
+  markReady: (eventId, ids) =>
+    tx((db) => {
+      for (const p of db.photos) if (p.event_id === eventId && ids.includes(p.id)) p.ready = true;
+    }),
   async list(eventId, { hidden, limit }) {
     return (await read()).photos
       .filter((p) => p.event_id === eventId && p.ready && (hidden || !p.hidden))
@@ -76,6 +64,4 @@ export const localStore: Store = {
       const p = db.photos.find((x) => x.event_id === eventId && x.id === id);
       if (p) p.hidden = hidden;
     }),
-  uploadUrl: async (p) => `/api/local/${p}`,
-  viewUrls: async (ps) => ps.map((p) => `/api/local/${p}`),
 };

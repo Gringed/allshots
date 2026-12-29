@@ -59,9 +59,9 @@ export async function POST(req: Request, c: Ctx) {
   await store().addPhotos(rows);
   return Response.json({
     uploads: await Promise.all(
-      rows.map(async (p) => ({
+      rows.map(async (p, i) => ({
         id: p.id,
-        original: await store().uploadUrl(original(p)),
+        original: await store().uploadUrl(original(p), list[i].size),
         thumb: await store().uploadUrl(thumb(p)),
       })),
     ),

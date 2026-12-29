@@ -28,6 +28,4 @@ alter table public.events enable row level security;
 alter table public.photos enable row level security;
 grant select, insert, update, delete on public.events, public.photos to service_role;
 
--- Stockage privé, images seulement, 25 Mo par fichier.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('photos', 'photos', false, 26214400, array['image/jpeg','image/png','image/webp']);
+-- Les fichiers des photos ne sont pas chez Supabase : voir les variables R2_ dans .env.example.
