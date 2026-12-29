@@ -9,10 +9,12 @@ export function usePhotos(slug: string, o: { every: number; limit?: number; admi
   const { every, limit, adminKey } = o;
   const [photos, setPhotos] = useState<Pic[] | null>(null);
   const [error, setError] = useState("");
+  const [closed, setClosed] = useState<boolean | null>(null); // inconnu avant la première réponse
+  const signature = useRef("");
   const urls = useRef(new Map<string, { url: string; at: number }>());
 
   const refresh = useCallback(async () => {
-    if (adminKey === null) return;
+    if (adminKey === null) return false;
     try {
       const r = await fetch(`/api/events/${slug}/photos${limit ? `?limit=${limit}` : ""}`, {
         headers: adminKey ? { "x-admin-key": adminKey } : {},
@@ -29,24 +31,46 @@ export function usePhotos(slug: string, o: { every: number; limit?: number; admi
           return p;
         }),
       );
+      setClosed(Boolean(d.closed));
       setError("");
+      const next = (d.photos as Pic[]).map((p) => p.id + p.hidden).join() + d.closed;
+      const changed = next !== signature.current;
+      signature.current = next;
+      return changed;
     } catch (e) {
       setError(e instanceof TypeError ? "Connexion perdue. Nouvel essai en cours…" : (e as Error).message);
+      return false;
     }
   }, [slug, limit, adminKey]);
 
+  // Rythme adaptatif : `every` tant qu'il se passe des choses, puis de plus en plus espacé (jusqu'à 2,5 fois)
+  // quand rien ne change. Aucune requête tant que la page est en arrière-plan.
   useEffect(() => {
     let stop = false;
+    let running = false;
+    let wait = every;
     let t: ReturnType<typeof setTimeout>;
     const loop = async () => {
-      await refresh();
-      if (!stop) t = setTimeout(loop, every);
+      clearTimeout(t);
+      if (running || stop || document.hidden) return;
+      running = true;
+      const changed = await refresh();
+      running = false;
+      wait = changed ? every : Math.min(wait * 1.5, every * 2.5);
+      if (!stop) t = setTimeout(loop, wait);
     };
-    loop();
-    return () => { stop = true; clearTimeout(t); };
+    const back = () => {
+      if (document.hidden) return clearTimeout(t);
+      wait = every;
+      loop();
+    };
+    // Le premier chargement a lieu même dans un onglet ouvert en arrière-plan.
+    refresh().then(() => { if (!stop) t = setTimeout(loop, every); });
+    document.addEventListener("visibilitychange", back);
+    return () => { stop = true; clearTimeout(t); document.removeEventListener("visibilitychange", back); };
   }, [refresh, every]);
 
-  return { photos, error, refresh };
+  return { photos, closed, error, refresh };
 }
 
 export async function makeThumb(file: File): Promise<Blob> {
@@ -75,4 +99,23 @@ export async function put(url: string, body: Blob, type: string) {
       await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
     }
   }
+}
+
+/** Copie un texte. L'API moderne n'existe qu'en https (ou localhost) : sinon on passe par une zone de texte cachée,
+ *  ce qui permet de copier aussi depuis un téléphone pendant les tests en local. */
+export async function copyText(text: string): Promise<boolean> {
+  if (window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.readOnly = true; // évite l'ouverture du clavier sur téléphone
+  area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  // Dans une fenêtre modale ouverte, sinon la sélection est impossible.
+  (document.querySelector("dialog[open]") ?? document.body).append(area);
+  area.select();
+  area.setSelectionRange(0, text.length); // nécessaire sur iPhone
+  const ok = document.execCommand("copy");
+  area.remove();
+  return ok;
 }

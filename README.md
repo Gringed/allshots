@@ -1,6 +1,6 @@
 # Allshots (nom provisoire)
 
-Les invités scannent un QR code, leurs photos s'affichent en direct sur la télé, l'organisateur télécharge tout.
+Pour tout événement (mariage, anniversaire, voyage, soirée…) : les invités scannent un QR code, leurs photos s'affichent en direct sur grand écran, l'organisateur télécharge tout.
 
 ## Essayer en local, sans Supabase
 ```
@@ -27,10 +27,10 @@ Ouvre http://localhost:3000. Les photos vont dans `.data/`. Un téléphone ne po
 ## Où changer quoi
 - Nom et limites : `lib/config.ts`
 - Couleurs : `app/globals.css`
-- Mise en page du mur : `LAYOUTS` dans `components/wall.tsx`
+- Mise en page du mur : `lib/mosaic.ts` (les cases suivent les proportions des photos)
 - Autre stockage (R2 par exemple) : l'interface `Store` dans `lib/store.ts`
 
 ## Bon à savoir
-- Le mur se rafraîchit toutes les 4 secondes, sans Supabase Realtime : plus simple et plus solide pour un premier test.
+- Le mur se rafraîchit toutes les 8 à 20 secondes (15 à 37 pour l'organisateur, 20 à 50 pour les invités, rien en arrière-plan), sans Supabase Realtime : plus simple et plus solide pour un premier test.
 - Pas de vidéo, pas de compte, pas de limite de débit sur les envois.
 - Les originaux gardent leurs métadonnées (lieu compris) et ne sont visibles que par l'organisateur.

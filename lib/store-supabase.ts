@@ -22,9 +22,15 @@ export const supabaseStore: Store = {
   },
   async getEvent(slug) {
     const { data, error } = await db()
-      .from("events").select("id,slug,name,admin_hash").eq("slug", slug).maybeSingle();
+      .from("events").select("id,slug,name,admin_hash,closed,album").eq("slug", slug).maybeSingle();
     check(error);
     return data as Ev | null;
+  },
+  async renameEvent(id, name) {
+    check((await db().from("events").update({ name }).eq("id", id)).error);
+  },
+  async setClosed(id, closed) {
+    check((await db().from("events").update({ closed }).eq("id", id)).error);
   },
   async deleteEvent(e) {
     // Les fichiers d'abord : si ça échoue, on peut relancer la suppression.

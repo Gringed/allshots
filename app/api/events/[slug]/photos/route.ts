@@ -7,7 +7,7 @@ type Ctx = { params: Promise<{ slug: string }> };
 const UUID = /^[0-9a-f-]{36}$/;
 const find = async (c: Ctx) => store().getEvent((await c.params).slug);
 
-// Liste. L'organisateur voit aussi les photos masquées et peut demander les originaux.
+// Liste. Tout le monde peut demander les originaux des photos visibles ; l'organisateur voit aussi les masquées.
 export async function GET(req: Request, c: Ctx) {
   const e = await find(c);
   if (!e) return fail(404, "Événement introuvable.");
@@ -16,13 +16,14 @@ export async function GET(req: Request, c: Ctx) {
   const q = new URL(req.url).searchParams;
   const asked = Number(q.get("limit")) || MAX_PHOTOS_PER_EVENT;
   const limit = Math.min(Math.max(1, Math.floor(asked)), MAX_PHOTOS_PER_EVENT);
-  const full = admin && q.get("originals") === "1";
+  const full = q.get("originals") === "1";
 
   const rows = await store().list(e.id, { hidden: admin, limit });
   const urls = await store().viewUrls(rows.map(full ? original : thumb));
   return Response.json(
     {
       name: e.name,
+      closed: Boolean(e.closed),
       photos: rows.map((p, i) => ({
         id: p.id, url: urls[i], guest: p.guest, hidden: p.hidden, ext: p.ext, at: p.created_at,
       })),
@@ -35,6 +36,9 @@ export async function GET(req: Request, c: Ctx) {
 export async function POST(req: Request, c: Ctx) {
   const e = await find(c);
   if (!e) return fail(404, "Événement introuvable.");
+  // Album : seul son propriétaire ajoute. Événement : tout le monde, tant que les envois sont ouverts.
+  if (e.album && !isAdmin(req, e)) return fail(403, "Seul son propriétaire peut ajouter des photos à cet album.");
+  if (!e.album && e.closed) return fail(403, "Les envois sont fermés.");
   const body = await req.json().catch(() => null);
   const list: unknown = body?.files;
   if (!Array.isArray(list) || !list.length || list.length > MAX_FILES_PER_REQUEST)
@@ -68,6 +72,7 @@ export async function POST(req: Request, c: Ctx) {
 export async function PUT(req: Request, c: Ctx) {
   const e = await find(c);
   if (!e) return fail(404, "Événement introuvable.");
+  if (e.album && !isAdmin(req, e)) return fail(403, "Accès refusé.");
   const ids = (await req.json().catch(() => null))?.ids;
   if (!Array.isArray(ids) || ids.length > MAX_FILES_PER_REQUEST || !ids.every((i) => UUID.test(i)))
     return fail(400, "Photos invalides.");

@@ -2,17 +2,228 @@
 
 @theme inline {
   --font-sans: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
   --color-ink: #1c1330;
-  --color-paper: #fff8ee;
-  --color-flash: #ff4d2e;
+  --color-night: #160e27;
+  --color-mist: #625877;
+  --color-iris: #5b3fd6;
   --color-lilac: #cdb8ff;
+  --color-paper: #f7f2e9;
+  --color-cream: #fffcf6;
+  --color-flash: #ff4d2e;
+  /* Charte des arrondis : étiquettes, contrôles (boutons, champs, photos) et blocs. */
+  --radius-tag: 0.375rem;
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
 }
-body { background: #fff8ee; color: #1c1330; }
-:focus-visible { outline: 3px solid #ff4d2e; outline-offset: 3px; }
+html { scroll-behavior: smooth; }
+body { background: #f7f2e9; color: #1c1330; text-rendering: optimizeLegibility; }
+::selection { background: #cdb8ff; color: #1c1330; }
+:focus-visible { outline: 2px solid #5b3fd6; outline-offset: 3px; }
+.on-dark :focus-visible { outline-color: #cdb8ff; }
 
 @keyframes pop {
   from { opacity: 0; transform: scale(1.08); }
   to { opacity: 1; transform: none; }
 }
 .pop { animation: pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .pop, .rise { animation: none; }
+}
+
+@keyframes fall {
+  from { transform: translateY(0) rotate(0); }
+  to { transform: translateY(110vh) rotate(540deg); }
+}
+.confetti { animation: fall linear infinite backwards; }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+
+/* Boutons « photo » : les coins du viseur font la mise au point, le déclencheur s'enfonce, le flash part au clic. */
+@layer components {
+  .btn {
+    --corner: rgb(28 19 48 / 0.3);
+    --lock: #5b3fd6;
+    position: relative;
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    border: 1.5px solid transparent;
+    border-radius: var(--radius-control);
+    padding: 0.65rem 1.25rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.3s ease-out, border-color 0.3s ease-out, color 0.3s ease-out, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .on-dark .btn { --corner: rgb(205 184 255 / 0.45); --lock: #cdb8ff; }
+  /* Les quatre coins du viseur, autour du bouton. */
+  .btn::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    pointer-events: none;
+    /* Un contour arrondi concentrique au bouton, dont le masque ne garde que les coins. */
+    border: 2px solid var(--c);
+    border-radius: 16px;
+    mask:
+      linear-gradient(#000 0 0) top left / 19px 19px,
+      linear-gradient(#000 0 0) top right / 19px 19px,
+      linear-gradient(#000 0 0) bottom left / 19px 19px,
+      linear-gradient(#000 0 0) bottom right / 19px 19px;
+    mask-repeat: no-repeat;
+    --c: var(--corner);
+    opacity: 0;
+    /* On n'anime que transform et opacité (plus la couleur) : pas de recalcul de mise en page à chaque image. */
+    transform: scale(1.03, 1.14);
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease-out, border-color 0.3s ease-out;
+    will-change: transform;
+  }
+  /* Le flash. */
+  .btn::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: inherit;
+    background: #fff;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.45s ease-out;
+  }
+  .btn:enabled:hover::before, a.btn:hover::before, .btn:focus-visible::before { --c: var(--lock); transform: none; opacity: 1; }
+  .btn:enabled:active, a.btn:active { transform: scale(0.98); }
+  .btn:enabled:active::after, a.btn:active::after { opacity: 0.6; transition: none; }
+  .btn:disabled { cursor: default; opacity: 0.6; }
+
+  .btn-primary { background: #1c1330; color: #f7f2e9; }
+  .btn-primary::before { transform: scale(1.015, 1.08); opacity: 1; }
+  .btn-secondary { border-color: rgb(28 19 48 / 0.2); background: #fffcf6; color: #1c1330; }
+  .btn-secondary:enabled:hover, a.btn-secondary:hover { border-color: #1c1330; }
+  .on-dark .btn-primary { background: #cdb8ff; color: #1c1330; }
+  .on-dark .btn-secondary { border-color: rgb(247 242 233 / 0.45); background: transparent; color: #f7f2e9; }
+
+  /* Le diaphragme d'un objectif : il tourne au survol, sans jamais changer de taille. */
+  .aperture {
+    width: 1.3em;
+    height: 1.3em;
+    flex: none;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%2710%27%2F%3E%3Cpath%20d%3D%27M14.31%208l5.74%209.94M9.69%208h11.48M7.38%2012l5.74-9.94M9.69%2016L3.95%206.06M14.31%2016H2.83M16.62%2012l-5.74%209.94%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+    /* Toujours sur son propre calque : même rendu avant, pendant et après la rotation. */
+    transform: rotate(0deg);
+    will-change: transform;
+    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .btn-primary .aperture { color: #cdb8ff; }
+  .on-dark .btn-primary .aperture { color: #1c1330; }
+  /* Rotation seule, sans aucune mise à l'échelle. */
+  .btn:enabled:hover .aperture, a.btn:hover .aperture { transform: rotate(120deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn::before, .btn::after, .aperture { transition: none; }
+  .btn:active::after { opacity: 0 !important; }
+}
+
+.lens { color: #5b3fd6; }
+.on-dark .lens { color: #cdb8ff; }
+
+/* Tout ce qui se clique montre la main (Tailwind 4 laisse la flèche sur les boutons). */
+@layer base {
+  a[href], button:not(:disabled), summary, label[for], select, [role="button"],
+  input[type="submit"], input[type="checkbox"], input[type="radio"], input[type="file"] { cursor: pointer; }
+  button:disabled { cursor: default; }
+}
+
+/* Liens texte : le trait se déroule depuis la gauche au survol et repart par la droite. */
+@layer components {
+  .link-line {
+    background: linear-gradient(currentColor 0 0) right bottom / 0 1.5px no-repeat;
+    padding-bottom: 2px;
+    transition: background-size 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .link-line:hover, a:hover > .link-line, button:hover > .link-line, a:focus-visible > .link-line, button:focus-visible > .link-line {
+    background-position: left bottom;
+    background-size: 100% 1.5px;
+  }
+  /* Sur écran tactile il n'y a pas de survol : les liens marqués ainsi gardent un trait discret. */
+  @media (hover: none) {
+    .link-rest { text-decoration: underline; text-underline-offset: 4px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .link-line { transition: none; } }
+
+/* Squelettes de chargement : un reflet qui passe (transform seul, donc fluide). */
+@keyframes shimmer { to { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; background-color: rgb(28 19 48 / 0.07); }
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 252 246 / 0.75), transparent);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
+dialog.viewer::backdrop { background: rgb(22 14 39 / 0.97); }
+
+/* Le mur. */
+@keyframes wall-fade { from { opacity: 0; } to { opacity: 1; } }
+.wall-fade { animation: wall-fade 1.1s ease-out both; }
+@keyframes wall-flash { from { opacity: 0.85; } to { opacity: 0; } }
+.wall-flash { animation: wall-flash 0.6s ease-out both; }
+@keyframes wall-veil { 0% { opacity: 0; } 8%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.wall-veil { animation: wall-veil linear both; }
+@keyframes wall-print {
+  0% { opacity: 0; transform: scale(1.18) rotate(-4deg); }
+  10% { opacity: 1; transform: scale(1) rotate(-1.2deg); }
+  88% { opacity: 1; transform: scale(1) rotate(-1.2deg); }
+  100% { opacity: 0; transform: translate(-6%, 2%) scale(0.7) rotate(0); }
+}
+.wall-print { animation: wall-print cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes wall-live { from { opacity: 0.7; transform: scale(1); } 80%, to { opacity: 0; transform: scale(2.6); } }
+.wall-live { animation: wall-live 2s ease-out infinite; }
+/* Les coins du viseur autour du QR code, immobiles. */
+.wall-finder { position: relative; }
+.wall-finder::before {
+  content: "";
+  position: absolute;
+  inset: -0.8vw;
+  border: max(3px, 0.28vw) solid #cdb8ff;
+  border-radius: 1.8vw;
+  mask:
+    linear-gradient(#000 0 0) top left / 22% 22%,
+    linear-gradient(#000 0 0) top right / 22% 22%,
+    linear-gradient(#000 0 0) bottom left / 22% 22%,
+    linear-gradient(#000 0 0) bottom right / 22% 22%;
+  mask-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall-flash, .wall-live { animation: none; }
+  .wall-flash { opacity: 0; }
+}
+
+/* Action irréversible : rouge plein, pour qu'on sache ce qu'on fait. */
+@layer components {
+  .btn-danger { background-color: #b3260c; color: #fffcf6; }
+  .btn-danger:hover { background-color: #931d07; }
+}
+
+/* Diaporama : un tirage qu'on pose sur la pile, ou un simple fondu. Aucun zoom sur l'image. */
+@keyframes slide-drop { from { opacity: 0; transform: translateY(-7vh) rotate(-5deg); } }
+@keyframes slide-fade { from { opacity: 0; } }
+@keyframes slide-timer { from { transform: scaleX(0); } }
+.slide-drop { animation: slide-drop 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.slide-fade { animation: slide-fade 0.9s ease both; }
+.slide-timer { animation: slide-timer linear both; }
+@media (prefers-reduced-motion: reduce) { .slide-drop { animation-name: slide-fade; } }
+
+/* Pas de barre de défilement derrière le diaporama. */
+html:has(dialog[aria-label="Diaporama"][open]) { overflow: hidden; }

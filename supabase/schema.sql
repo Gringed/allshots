@@ -1,9 +1,14 @@
 -- À coller dans Supabase > SQL Editor, une seule fois.
+-- Base créée avec une version précédente ? Exécute seulement :
+--   alter table public.events add column if not exists closed boolean not null default false;
+--   alter table public.events add column if not exists album boolean not null default false;
 create table public.events (
   id uuid primary key,
   slug text not null unique,
   name text not null,
   admin_hash text not null,
+  closed boolean not null default false,
+  album boolean not null default false, -- album personnel : seul son propriétaire ajoute
   created_at timestamptz not null default now()
 );
 

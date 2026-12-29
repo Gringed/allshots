@@ -1,138 +1,158 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { makeThumb, put, usePhotos } from "@/lib/client";
-import { APP_NAME, MAX_FILE_MB, TYPES } from "@/lib/config";
+import { usePhotos } from "@/lib/client";
+import { APP_NAME } from "@/lib/config";
+import { useUploads } from "@/lib/upload";
+import { Logo } from "./logo";
+import { Thumb } from "./photo-viewer";
+import { Toasts, useToasts } from "./toasts";
+import { UploadList } from "./upload-list";
 
-export function Guest({ slug, name }: { slug: string; name: string }) {
-  const { photos, error, refresh } = usePhotos(slug, { every: 10_000 });
+export function Guest({ slug, name, closed: initial }: { slug: string; name: string; closed: boolean }) {
+  const { photos, closed: live, error, refresh } = usePhotos(slug, { every: 20_000 });
+  const closed = live ?? initial;
   const [guest, setGuest] = useState("");
-  const [job, setJob] = useState<{ done: number; total: number } | null>(null);
-  const [message, setMessage] = useState("");
-  const [failed, setFailed] = useState<File[]>([]);
-  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const { push, list } = useToasts();
+  const library = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const uploads = useUploads(slug, { guest, push, onDone: refresh });
+  const { items, sending, retry } = uploads;
 
   useEffect(() => {
     try { setGuest(localStorage.getItem("guest") ?? ""); } catch {}
   }, []);
 
-  async function sendOne(file: File) {
-    const thumb = await makeThumb(file);
-    const api = `/api/events/${slug}/photos`;
-    const headers = { "Content-Type": "application/json" };
-    const r = await fetch(api, {
-      method: "POST", headers,
-      body: JSON.stringify({ guest, files: [{ type: file.type, size: file.size }] }),
-    });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error);
-    const u = d.uploads[0];
-    await put(u.thumb, thumb, "image/jpeg");
-    await put(u.original, file, file.type);
-    const c = await fetch(api, { method: "PUT", headers, body: JSON.stringify({ ids: [u.id] }) });
-    if (!c.ok || (await c.json()).confirmed !== 1) throw new Error("photo non confirmée");
+  function send(all: File[]) {
+    if (closed) return push("Les envois sont fermés.");
+    uploads.send(all);
   }
 
-  async function send(all: File[]) {
-    const files = all.filter((f) => TYPES[f.type] && f.size <= MAX_FILE_MB * 1024 * 1024);
-    const refused = all.length - files.length;
-    const notes = refused
-      ? [`${refused} fichier${refused > 1 ? "s" : ""} non accepté${refused > 1 ? "s" : ""} (photos de ${MAX_FILE_MB} Mo maximum, pas de vidéo).`]
-      : [];
-    setFailed([]);
-    setMessage(notes.join(" "));
-    if (!files.length) return;
-
-    const ko: File[] = [];
-    let done = 0;
-    let next = 0;
-    setJob({ done, total: files.length });
-    const worker = async () => {
-      while (next < files.length) {
-        const f = files[next++];
-        try { await sendOne(f); } catch { ko.push(f); }
-        setJob({ done: ++done, total: files.length });
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-    const ok = files.length - ko.length;
-    if (ok) notes.unshift(ok > 1 ? `${ok} photos envoyées, merci !` : "Photo envoyée, merci !");
-    if (ko.length) notes.push(`${ko.length} photo${ko.length > 1 ? "s n'ont" : " n'a"} pas pu partir.`);
-    setFailed(ko);
-    setMessage(notes.join(" "));
-    setJob(null);
-    refresh();
+  // Les champs acceptent « image/* » : avec une liste de formats, Android ne propose pas la galerie.
+  function pick(ev: React.ChangeEvent<HTMLInputElement>) {
+    const all = [...(ev.target.files ?? [])];
+    ev.target.value = "";
+    send(all);
   }
+
+  // Sur ordinateur, on peut aussi glisser les photos n'importe où sur la page.
+  function drop(ev: React.DragEvent) {
+    if (!ev.dataTransfer.types.includes("Files")) return;
+    ev.preventDefault();
+    setDragging(false);
+    if (sending) push("Attends la fin de l'envoi en cours.");
+    else send([...ev.dataTransfer.files]);
+  }
+
+  const total = photos?.length ?? 0;
+  const latest = photos?.slice(0, 4) ?? [];
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-6 px-4 pb-16 pt-8">
-      <h1 className="break-words text-4xl font-extrabold leading-tight tracking-tight">{name}</h1>
+    <div
+      onDragOver={(e) => { if (!closed && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
+      onDrop={drop}
+      className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 pb-10 pt-3 lg:max-w-5xl lg:px-8 lg:pt-6"
+    >
+      <header className="flex justify-center lg:justify-start">
+        <Logo className="text-[2.5rem]!" />
+      </header>
 
-      <label className="flex flex-col gap-1.5 font-semibold">
-        Ton prénom (facultatif)
-        <input
-          value={guest} maxLength={30} autoComplete="given-name"
-          onChange={(e) => {
-            setGuest(e.target.value);
-            try { localStorage.setItem("guest", e.target.value); } catch {}
-          }}
-          className="rounded-xl border-2 border-ink bg-white px-4 py-3 text-lg"
-        />
-      </label>
+      {/* Grand écran : l'envoi à gauche, les explications à droite. */}
+      <main className="flex flex-1 flex-col lg:mt-10 lg:grid lg:grid-cols-[400px_1fr] lg:items-start lg:gap-14">
+        <div className="flex flex-col">
+        <div className="rise mt-7 text-center lg:mt-0 lg:text-left">
+          <p className="text-sm font-semibold text-iris">{closed ? "Les photos de" : "Partage tes photos de"}</p>
+          <h1 className="mt-1 text-balance break-words font-display text-5xl leading-[0.95]">{name}</h1>
+        </div>
 
-      <input
-        ref={input} type="file" multiple accept={Object.keys(TYPES).join(",")}
-        className="hidden" aria-label="Choisir des photos"
-        onChange={(e) => {
-          const f = [...(e.target.files ?? [])];
-          e.target.value = "";
-          if (f.length) send(f);
-        }}
-      />
-      <button
-        disabled={Boolean(job)} onClick={() => input.current?.click()}
-        className="rounded-2xl bg-ink px-6 py-6 text-2xl font-extrabold text-paper disabled:opacity-70"
-      >
-        {job ? `Envoi ${job.done} / ${job.total}` : "Ajouter mes photos"}
-      </button>
-      {job && (
-        <div className="-mt-3">
-          <div className="h-2 overflow-hidden rounded-full bg-ink/15">
-            <div className="h-full bg-flash transition-[width]" style={{ width: `${(job.done / job.total) * 100}%` }} />
+        {closed ? (
+          <section className="rise mt-7 rounded-card border border-ink/10 bg-cream p-6 text-center">
+            <h2 className="font-display text-3xl">Les envois sont fermés.</h2>
+            <p className="mt-2 text-sm leading-relaxed text-mist">Merci pour les photos ! L&apos;album reste là pour les revoir.</p>
+          </section>
+        ) : (
+        <section aria-label="Envoyer des photos" className="rise mt-7 flex flex-col gap-4 rounded-card border border-ink/10 bg-cream p-5 shadow-[0_20px_50px_-30px_rgb(28_19_48/0.35)]">
+          <label className="flex flex-col gap-2 text-sm font-semibold">
+            <span>Ton prénom <span className="font-normal text-mist">(facultatif)</span></span>
+            <input
+              value={guest} maxLength={30} autoComplete="given-name" enterKeyHint="done" placeholder="Pour signer tes photos"
+              onChange={(e) => {
+                setGuest(e.target.value);
+                try { localStorage.setItem("guest", e.target.value); } catch {}
+              }}
+              className="rounded-control border border-ink/15 bg-paper px-4 py-3.5 text-base font-medium placeholder:font-normal placeholder:text-mist/70 focus:border-iris"
+            />
+          </label>
+
+          <input ref={library} type="file" multiple accept="image/*" onChange={pick} className="hidden" aria-label="Choisir des photos" />
+          <input ref={camera} type="file" accept="image/*" capture="environment" onChange={pick} className="hidden" aria-label="Prendre une photo" />
+
+          <div className="flex flex-col gap-4 p-1.5">
+            <button className="btn btn-primary py-4 text-lg" disabled={sending} onClick={() => library.current?.click()}>
+              <span aria-hidden className="aperture" />
+              {sending ? "Envoi en cours…" : "Ajouter mes photos"}
+            </button>
+            {/* La prise de vue directe n'a de sens qu'avec un écran tactile. */}
+            <button className="btn btn-secondary hidden pointer-coarse:inline-flex" disabled={sending} onClick={() => camera.current?.click()}>
+              Prendre une photo maintenant
+            </button>
           </div>
-          <p className="mt-2">Garde cette page ouverte pendant l&apos;envoi.</p>
+          <p className="-mt-2 hidden text-center text-sm text-mist pointer-fine:lg:block">ou glisse-les sur la page</p>
+
+          {items.length > 0 && <UploadList items={items} onRetry={retry} />}
+        </section>
+        )}
+
+        <p className="mx-auto mt-4 max-w-sm text-center text-xs leading-relaxed text-mist">
+          Une photo à retirer ? Demande à l&apos;organisateur, il peut la masquer.
+        </p>
+
+        </div>
+
+        <div className="mt-10 flex flex-col gap-4 lg:mt-0">
+          {!closed && (
+          <section className="on-dark rounded-card bg-night p-5 text-paper">
+            <h2 className="font-display text-3xl">Sur le grand écran</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-paper/75">
+              Ta photo s&apos;affiche en direct, quelques secondes après l&apos;envoi, avec ton prénom si tu l&apos;as mis. Lève les yeux !
+            </p>
+          </section>
+          )}
+
+          <section className="rounded-card border border-ink/10 bg-cream p-5">
+            <h2 className="font-display text-3xl">L&apos;album</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-mist">
+              Toutes les photos de tout le monde, à revoir et à enregistrer quand tu veux. Toute personne qui a le lien peut les voir.
+            </p>
+            {latest.length > 0 && (
+              <div aria-hidden className="mt-4 grid grid-cols-4 gap-1.5">
+                {latest.map((p) => (
+                  <span key={p.id} className="overflow-hidden rounded-control"><Thumb pic={p} /></span>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 p-1.5">
+              <Link href={`/e/${slug}/album`} className="btn btn-secondary w-full">
+                Voir l&apos;album{total > 0 && ` (${total} photo${total > 1 ? "s" : ""})`}
+              </Link>
+            </div>
+          </section>
+          {error && <p role="alert" className="font-semibold text-[#b3260c]">{error}</p>}
+        </div>
+      </main>
+
+      <footer className="pt-12 text-center text-sm text-mist">
+        Tu organises un événement ? <Link href="/" className="link-line link-rest font-bold text-ink">Fais pareil avec {APP_NAME}</Link>
+      </footer>
+
+      {dragging && (
+        <div aria-hidden className="pointer-events-none fixed inset-3 z-30 grid place-items-center rounded-card border-2 border-dashed border-iris bg-paper/90">
+          <p className="font-display text-5xl">Lâche tes photos ici.</p>
         </div>
       )}
-      <div role="status" className="empty:hidden">
-        {message && <p className="font-semibold">{message}</p>}
-        {failed.length > 0 && !job && (
-          <button onClick={() => send(failed)} className="mt-2 rounded-xl border-2 border-ink px-4 py-2 font-bold">
-            Réessayer
-          </button>
-        )}
-      </div>
-
-      <p className="text-sm">
-        Tes photos s&apos;affichent sur l&apos;écran de la soirée et pour tous ceux qui ont ce lien.
-        L&apos;organisateur reçoit les originaux et peut masquer une photo si tu le lui demandes.
-      </p>
-
-      {error && <p role="alert" className="font-semibold text-[#b3260c]">{error}</p>}
-      {photos?.length === 0 && <p>Aucune photo pour l&apos;instant. Lance le mouvement !</p>}
-      <ul className="grid grid-cols-3 gap-1.5">
-        {photos?.map((p) => (
-          <li key={p.id}>
-            <a href={p.url} target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.url} loading="lazy" alt={p.guest ? `Photo de ${p.guest}` : "Photo de la soirée"}
-                className="aspect-square w-full rounded-lg bg-ink/10 object-cover" />
-            </a>
-          </li>
-        ))}
-      </ul>
-      <p className="pt-4 text-center text-sm">
-        Tu organises une soirée ? <Link href="/" className="font-bold underline">Fais pareil avec {APP_NAME}</Link>
-      </p>
-    </main>
+      <Toasts {...list} />
+    </div>
   );
 }

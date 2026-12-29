@@ -2,7 +2,7 @@ import "server-only";
 import { localStore } from "./store-local";
 import { supabaseStore } from "./store-supabase";
 
-export type Ev = { id: string; slug: string; name: string; admin_hash: string };
+export type Ev = { id: string; slug: string; name: string; admin_hash: string; closed?: boolean; album?: boolean };
 export type Photo = {
   id: string;
   event_id: string;
@@ -16,6 +16,9 @@ export type Photo = {
 export interface Store {
   createEvent(e: Ev): Promise<void>;
   getEvent(slug: string): Promise<Ev | null>;
+  renameEvent(id: string, name: string): Promise<void>;
+  /** Envois fermés : plus aucune photo acceptée. */
+  setClosed(id: string, closed: boolean): Promise<void>;
   deleteEvent(e: Ev): Promise<void>;
   countPhotos(eventId: string): Promise<number>;
   addPhotos(p: Photo[]): Promise<void>;

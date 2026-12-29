@@ -34,6 +34,16 @@ function tx<T>(fn: (db: Db) => T): Promise<T> {
 export const localStore: Store = {
   createEvent: (e) => tx((db) => void db.events.push(e)),
   getEvent: async (slug) => (await read()).events.find((e) => e.slug === slug) ?? null,
+  renameEvent: (id, name) =>
+    tx((db) => {
+      const e = db.events.find((x) => x.id === id);
+      if (e) e.name = name;
+    }),
+  setClosed: (id, closed) =>
+    tx((db) => {
+      const e = db.events.find((x) => x.id === id);
+      if (e) e.closed = closed;
+    }),
   async deleteEvent(e) {
     await fs.rm(localFile(e.id), { recursive: true, force: true });
     await tx((db) => {
