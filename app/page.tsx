@@ -2,7 +2,7 @@ import { Logo } from "@/components/logo";
 import { CreateForm } from "@/components/create-form";
 import { MyEvents, MyEventsLink } from "@/components/my-events";
 import { WallPreview } from "@/components/wall-preview";
-import { APP_NAME, MAX_FILE_MB } from "@/lib/config";
+import { APP_NAME, MAX_FILE_MB, MAX_VIDEO_MB, MAX_VIDEO_SECONDS } from "@/lib/config";
 
 // Rendu à chaque visite : CREATE_CODE est lu sur le serveur en service, pas au build.
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ const PERKS = [
 const FAQ = [
   ["Qui peut voir les photos ?", "Toutes les personnes qui ont le lien invité ou scannent le QR code. Depuis l'album, elles peuvent aussi télécharger les originaux."],
   ["Et si je veux juste montrer mes photos ?", "Crée un album : toi seul y ajoutes des photos, et ceux qui ont le lien les regardent et les téléchargent."],
-  ["Quels fichiers sont acceptés ?", `Les photos JPEG, PNG et WebP jusqu'à ${MAX_FILE_MB} Mo. Pas de vidéo pour l'instant.`],
+  ["Quels fichiers sont acceptés ?", `Les photos JPEG, PNG et WebP jusqu'à ${MAX_FILE_MB} Mo, et les vidéos de ${MAX_VIDEO_SECONDS / 60} minutes et ${MAX_VIDEO_MB} Mo maximum.`],
   ["Et si je perds mon lien organisateur ?", "Il n'y a pas de compte pour le retrouver. Tes événements restent listés dans le navigateur qui les a créés, mais garde aussi une copie du lien."],
 ];
 

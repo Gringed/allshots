@@ -12,8 +12,12 @@ export function Tile({ pic, big }: { pic: Pic; big: boolean }) {
     <>
       {layers.map((p) => (
         <div key={p.id} className="wall-fade absolute inset-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={p.url} alt="" className="h-full w-full object-cover" />
+          {p.video ? (
+            <video src={p.video} poster={p.url} muted loop autoPlay playsInline className="h-full w-full object-cover" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={p.url} alt="" className="h-full w-full object-cover" />
+          )}
         </div>
       ))}
       {big && pic.guest && (
@@ -31,8 +35,12 @@ export function Spotlight({ pic, ms }: { pic: Pic; ms: number }) {
     <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
       <div className="wall-veil absolute inset-0 rounded-[1.2vw] bg-night/85" style={{ animationDuration: `${ms}ms` }} />
       <figure className="wall-print relative flex max-h-[94%] max-w-[90%] flex-col items-center rounded-[1vw] bg-cream p-[1vw] pb-0 text-ink shadow-2xl" style={{ animationDuration: `${ms}ms` }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={pic.url} alt="" className="max-h-[68vh] min-h-0 w-auto max-w-full rounded-[0.5vw] object-contain" />
+        {pic.video ? (
+          <video src={pic.video} poster={pic.url} muted loop autoPlay playsInline className="max-h-[68vh] min-h-0 w-auto max-w-full rounded-[0.5vw] object-contain" />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={pic.url} alt="" className="max-h-[68vh] min-h-0 w-auto max-w-full rounded-[0.5vw] object-contain" />
+        )}
         <figcaption className="py-[1vw] font-display text-[clamp(1.5rem,3.2vw,4rem)] leading-none">
           {pic.guest ? <>Signé <em className="text-iris">{pic.guest}</em></> : <>Tout juste <em className="text-iris">arrivée</em></>}
         </figcaption>

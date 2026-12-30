@@ -5,11 +5,20 @@ import type { Pic } from "@/lib/client";
 export const who = (p: Pic) => p.guest ?? "";
 export const alt = (p: Pic) => (p.guest ? `Photo de ${p.guest}` : "Photo");
 
+/** Le repère « lecture » posé sur la vignette d'une vidéo. */
+export function PlayBadge() {
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0 m-auto grid h-11 w-11 place-items-center rounded-control bg-night/70 text-paper">
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><path d="M8 5l11 7-11 7z" /></svg>
+    </span>
+  );
+}
+
 // L'image garde son squelette tant qu'elle n'est pas arrivée, puis apparaît en fondu.
 export function Thumb({ pic }: { pic: Pic }) {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   return (
-    <span className={`block aspect-square ${state === "loading" ? "skeleton" : "bg-ink/5"}`}>
+    <span className={`relative block aspect-square ${state === "loading" ? "skeleton" : "bg-ink/5"}`}>
       {state === "error" ? (
         <span className="grid h-full place-items-center p-3 text-center text-sm text-mist">Aperçu indisponible</span>
       ) : (
@@ -21,6 +30,7 @@ export function Thumb({ pic }: { pic: Pic }) {
           className={`h-full w-full object-cover transition duration-500 group-hover:scale-[1.03] ${state === "ok" ? (pic.hidden ? "opacity-30 grayscale" : "opacity-100") : "opacity-0"}`}
         />
       )}
+      {pic.video && <PlayBadge />}
     </span>
   );
 }
@@ -38,6 +48,8 @@ type Props = {
 export function PhotoViewer({ current, list, onOpen, action }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const touch = useRef<number | null>(null);
+  // Glisser sur la barre de lecture d'une vidéo ne doit pas changer de photo.
+  const onBar = (e: React.TouchEvent) => e.target instanceof HTMLVideoElement && e.touches[0].clientY > e.target.getBoundingClientRect().bottom - 64;
   const i = list.findIndex((p) => p.id === current?.id);
   const go = (step: number) => {
     const next = i < 0 ? undefined : list[i + step];
@@ -77,17 +89,24 @@ export function PhotoViewer({ current, list, onOpen, action }: Props) {
           {/* La photo prend toute la place restante, en entier. */}
           <div
             className="relative min-h-0 flex-1 sm:mx-16"
-            onTouchStart={(e) => { touch.current = e.touches.length === 1 ? e.touches[0].clientX : null; }}
+            onTouchStart={(e) => { touch.current = e.touches.length === 1 && !onBar(e) ? e.touches[0].clientX : null; }}
             onTouchEnd={(e) => {
               const dx = touch.current === null ? 0 : e.changedTouches[0].clientX - touch.current;
               if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              key={current.id} src={current.url} alt={alt(current)}
-              className={`absolute inset-0 m-auto max-h-full max-w-full rounded-control ${current.hidden ? "opacity-40" : ""}`}
-            />
+            {current.video ? (
+              <video
+                key={current.id} src={current.video} poster={current.url} controls autoPlay playsInline
+                className={`absolute inset-0 m-auto h-full w-full rounded-control object-contain ${current.hidden ? "opacity-40" : ""}`}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={current.id} src={current.url} alt={alt(current)}
+                className={`absolute inset-0 m-auto max-h-full max-w-full rounded-control ${current.hidden ? "opacity-40" : ""}`}
+              />
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4 p-1.5">
             <button className="btn btn-secondary text-sm" aria-label="Photo précédente" disabled={i <= 0} onClick={() => go(-1)}>←</button>

@@ -47,7 +47,12 @@ export const localStore: Db = {
       db.events = db.events.filter((x) => x.id !== e.id);
       db.photos = db.photos.filter((x) => x.event_id !== e.id);
     }),
-  countPhotos: async (id) => (await read()).photos.filter((p) => p.event_id === id).length,
+  async usage(eventId) {
+    const recent = new Date(Date.now() - 3600_000).toISOString();
+    const rows = (await read()).photos.filter((p) => p.event_id === eventId && (p.ready || p.created_at > recent));
+    return { files: rows.length, bytes: rows.reduce((t, p) => t + (p.size ?? 0), 0) };
+  },
+  expired: async (now) => (await read()).events.filter((e) => e.expires_at && e.expires_at < now),
   addPhotos: (p) => tx((db) => void db.photos.push(...p)),
   markReady: (eventId, ids) =>
     tx((db) => {

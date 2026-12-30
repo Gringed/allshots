@@ -1,17 +1,18 @@
 import "server-only";
-import { MAX_FILE_MB } from "./config";
+import { maxBytes } from "./config";
 import { localFile, localFiles } from "./files-local";
 import { r2Files, usesR2 } from "./files-r2";
 import { localStore } from "./store-local";
 import { supabaseStore } from "./store-supabase";
 import { existsSync } from "fs";
 
-export type Ev = { id: string; slug: string; name: string; admin_hash: string; closed?: boolean; album?: boolean };
+export type Ev = { id: string; slug: string; name: string; admin_hash: string; closed?: boolean; album?: boolean; plan?: string | null; expires_at?: string | null };
 export type Photo = {
   id: string;
   event_id: string;
   ext: string;
   guest: string | null;
+  size?: number | null;
   hidden: boolean;
   ready: boolean;
   created_at: string;
@@ -26,7 +27,10 @@ export interface Db {
   setClosed(id: string, closed: boolean): Promise<void>;
   /** Efface l'événement et les lignes de ses photos. */
   deleteRows(e: Ev): Promise<void>;
-  countPhotos(eventId: string): Promise<number>;
+  /** Fichiers arrivés, plus les envois de la dernière heure encore en cours. */
+  usage(eventId: string): Promise<{ files: number; bytes: number }>;
+  /** Les événements dont la durée de conservation est dépassée. */
+  expired(now: string): Promise<Ev[]>;
   addPhotos(p: Photo[]): Promise<void>;
   markReady(eventId: string, ids: string[]): Promise<void>;
   /** Photos prêtes, de la plus récente à la plus ancienne. */
@@ -58,7 +62,7 @@ export const usesSupabase = () =>
 const localAndR2: Files = {
   ...r2Files,
   viewUrls: (paths) =>
-    Promise.all(paths.map(async (p) => (existsSync(localFile(p)) ? (await localFiles.viewUrls([p]))[0] : (await r2Files.viewUrls([p]))[0]))),
+    Promise.all(paths.map(async (p) => (existsSync(/*turbopackIgnore: true*/ localFile(p)) ? (await localFiles.viewUrls([p]))[0] : (await r2Files.viewUrls([p]))[0]))),
   async remove(prefix) {
     await localFiles.remove(prefix);
     await r2Files.remove(prefix);
@@ -77,6 +81,11 @@ export function store(): Store {
 
   return {
     ...db,
+    // Passé la date, plus rien n'est visible, même avant le passage de la suppression.
+    async getEvent(slug) {
+      const e = await db.getEvent(slug);
+      return e?.expires_at && new Date(e.expires_at).getTime() < Date.now() ? null : e;
+    },
     uploadUrl: files.uploadUrl,
     viewUrls: files.viewUrls,
     async deleteEvent(e) {
@@ -93,7 +102,7 @@ export function store(): Store {
             const full = found.find((f) => f.key.includes("/original."));
             if (!thumb || !full) return null;
             // La vignette n'a pas de taille annoncée : on vérifie à l'arrivée.
-            if (thumb.size <= MAX_THUMB_BYTES && full.size <= MAX_FILE_MB * 1024 * 1024) return id;
+            if (thumb.size <= MAX_THUMB_BYTES && full.size <= maxBytes(full.key.split(".").pop()!)) return id;
             await files.remove(`${eventId}/${id}/`);
             return null;
           }),

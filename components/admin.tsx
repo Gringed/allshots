@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { copyText, usePhotos, type Pic } from "@/lib/client";
 import { zipPhotos } from "@/lib/zip";
 import { useUploads } from "@/lib/upload";
+import { countMedia } from "@/lib/count";
+import { planOf } from "@/lib/plans";
+import { useFileDrop } from "@/lib/use-drop";
+import { DropVeil } from "./drop-veil";
 import { forget, remember } from "@/lib/my-events";
 import { AdminSkeleton } from "./admin-skeleton";
 import { DeleteDialog } from "./delete-dialog";
@@ -26,7 +30,8 @@ function save(href: string, name: string) {
   a.click();
 }
 
-export function Admin({ slug, name: initialName, album }: { slug: string; name: string; album: boolean }) {
+export function Admin({ slug, name: initialName, album, plan: planId, expiresAt }: { slug: string; name: string; album: boolean; plan: string | null; expiresAt: string | null }) {
+  const plan = planOf(planId);
   const [name, setName] = useState(initialName);
   // La clé est dans l'adresse après le #, donc elle n'est jamais envoyée dans les journaux du serveur.
   const [key, setKey] = useState<string | null>(null);
@@ -39,6 +44,11 @@ export function Admin({ slug, name: initialName, album }: { slug: string; name: 
 
   const picker = useRef<HTMLInputElement>(null);
   const uploads = useUploads(slug, { adminKey: key, push, onDone: refresh });
+  // Seul un album reçoit des fichiers depuis cette page.
+  const dragging = useFileDrop(album && key && photos ? (files) => {
+    if (uploads.sending) push("Attends la fin de l'envoi en cours.");
+    else uploads.send(files);
+  } : null);
 
   // Retenue seulement une fois la clé acceptée par le serveur.
   const valid = Boolean(key && photos);
@@ -134,8 +144,8 @@ export function Admin({ slug, name: initialName, album }: { slug: string; name: 
             <EventTitle name={name} onSave={rename} />
             {photos ? (
               <p className="mt-1 text-mist">
-                {shown} photo{shown > 1 ? "s" : ""} {album ? "dans l'album" : "sur le mur"}
-                {hidden > 0 && ` · ${hidden} masquée${hidden > 1 ? "s" : ""}`}
+                {countMedia(photos.filter((p) => !p.hidden))} {album ? "dans l'album" : "sur le mur"}
+                {hidden > 0 && ` · ${countMedia(photos.filter((p) => p.hidden))} masquée${hidden > 1 ? "s" : ""}`}
               </p>
             ) : (
               <span className="skeleton mt-3 block h-5 w-40 rounded-tag" />
@@ -145,16 +155,16 @@ export function Admin({ slug, name: initialName, album }: { slug: string; name: 
             {album ? (
               <>
                 <input
-                  ref={picker} type="file" multiple accept="image/*" className="hidden" aria-label="Choisir des photos"
+                  ref={picker} type="file" multiple accept="image/*,video/*" className="hidden" aria-label="Choisir des photos ou des vidéos"
                   onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; uploads.send(files); }}
                 />
                 <button className="btn btn-primary" disabled={uploads.sending} onClick={() => picker.current?.click()}>
                   <span aria-hidden className="aperture" />
-                  {uploads.sending ? "Envoi en cours…" : "Ajouter des photos"}
+                  {uploads.sending ? "Envoi en cours…" : "Ajouter photos et vidéos"}
                 </button>
                 <a href={`/e/${slug}/album`} target="_blank" rel="noreferrer" className="btn btn-secondary">Voir l&apos;album</a>
               </>
-            ) : (
+            ) : plan.wall && (
               <a href={`/e/${slug}/wall`} target="_blank" rel="noreferrer" className="btn btn-primary">
                 <span aria-hidden className="aperture" />
                 Ouvrir le mur
@@ -170,7 +180,7 @@ export function Admin({ slug, name: initialName, album }: { slug: string; name: 
                 <div className="h-full bg-iris transition-[width]" style={{ width: `${zip.total ? (zip.done / zip.total) * 100 : 0}%` }} />
               </div>
               <p className="mt-2 text-sm text-mist">
-                {zip.total ? `${zip.done} / ${zip.total} photos` : "Préparation…"} · Garde cette page ouverte.
+                {zip.total ? `${zip.done} / ${zip.total} fichiers` : "Préparation…"} · Garde cette page ouverte.
               </p>
             </div>
           )}
@@ -186,6 +196,16 @@ export function Admin({ slug, name: initialName, album }: { slug: string; name: 
 
         <div className="mt-8 grid items-start gap-10 lg:grid-cols-[1fr_320px]">
           <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:order-2">
+            {expiresAt && plan.name && (
+              <section className={card}>
+                <h2 className="font-display text-3xl">Formule {plan.name}</h2>
+                <p className="mt-1 text-sm leading-relaxed text-mist">
+                  {photos && <><strong className="text-ink">{photos.length}{Number.isFinite(plan.maxFiles) && ` / ${plan.maxFiles}`}</strong> fichier{photos.length > 1 ? "s" : ""}. </>}
+                  Tout sera supprimé le <strong className="text-ink">{new Date(expiresAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}</strong> : télécharge tes souvenirs avant.
+                </p>
+                {!plan.originals && <p className="mt-2 text-sm text-mist">Le zip contient les photos en taille réduite.</p>}
+              </section>
+            )}
             {album && (
               <section className={`${card} flex flex-col gap-4`}>
                 <div>
@@ -255,7 +275,7 @@ export function Admin({ slug, name: initialName, album }: { slug: string; name: 
               empty={
                 <div className="rounded-card border border-dashed border-ink/25 px-6 py-16 text-center">
                   <p className="font-display text-3xl">{album ? "Ton album est vide." : "La première photo se fait attendre."}</p>
-                  <p className="mx-auto mt-2 max-w-sm text-mist">{album ? "Ajoute tes photos, puis envoie le lien de l'album à qui tu veux." : "Montre le QR code à tes invités : leurs photos arriveront ici toutes seules."}</p>
+                  <p className="mx-auto mt-2 max-w-sm text-mist">{album ? "Ajoute tes photos et vidéos (ou glisse-les sur la page), puis envoie le lien à qui tu veux." : "Montre le QR code à tes invités : leurs photos arriveront ici toutes seules."}</p>
                 </div>
               }
             />
@@ -271,11 +291,12 @@ export function Admin({ slug, name: initialName, album }: { slug: string; name: 
             </p>
           </div>
           <div className="shrink-0 p-1.5">
-            <DeleteDialog album={album} name={name} count={photos?.length ?? 0} onDownload={shown ? download : undefined} onDelete={remove} />
+            <DeleteDialog album={album} name={name} content={photos?.length ? countMedia(photos) : ""} onDownload={shown ? download : undefined} onDelete={remove} />
           </div>
         </section>
       </main>
 
+      {dragging && <DropVeil />}
       <Toasts {...list} />
     </div>
   );

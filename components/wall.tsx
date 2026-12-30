@@ -6,6 +6,7 @@ import { useShapes } from "@/lib/use-shapes";
 import { Logo } from "./logo";
 import { Qr } from "./qr";
 import { Spotlight, Tile } from "./wall-parts";
+import { countMedia } from "@/lib/count";
 
 const SWAP_MS = 7000; // rotation des photos déjà vues
 const SPOT_MS = 6500; // mise en avant d'une nouvelle photo
@@ -196,7 +197,7 @@ export function Wall({ slug, name, closed: initial }: { slug: string; name: stri
                 </span>
                 <span className="text-[0.75em] font-semibold uppercase tracking-[0.18em] text-paper/70">{closed ? "Terminé" : "En direct"}</span>
                 <span aria-hidden className="h-[1.1em] w-px bg-paper/20" />
-                <span className="whitespace-nowrap font-semibold tabular-nums">{total >= 200 ? "200+" : total} photo{total > 1 ? "s" : ""}</span>
+                <span className="whitespace-nowrap font-semibold tabular-nums">{total >= 200 ? "200+ photos" : countMedia(photos!)}</span>
               </p>
             )}
           </div>

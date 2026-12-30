@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { fail, hash, same, token } from "@/lib/auth";
 import { MAX_NAME_LENGTH } from "@/lib/config";
+import { newPlan, PLANS } from "@/lib/plans";
 import { store } from "@/lib/store";
 
 // Création d'un événement ou d'un album. La clé organisateur n'est renvoyée qu'ici : on ne garde que son empreinte.
@@ -13,6 +14,8 @@ export async function POST(req: Request) {
 
   const slug = token(6);
   const key = token(24);
-  await store().createEvent({ id: randomUUID(), slug, name, admin_hash: hash(key), album: body.album === true });
+  const plan = newPlan();
+  const expires_at = new Date(Date.now() + PLANS[plan].days * 86_400_000).toISOString();
+  await store().createEvent({ plan, expires_at, id: randomUUID(), slug, name, admin_hash: hash(key), album: body.album === true });
   return Response.json({ slug, key });
 }

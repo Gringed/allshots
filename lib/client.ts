@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type Pic = { id: string; url: string; guest: string | null; hidden: boolean; ext: string; at: string };
+export type Pic = { id: string; url: string; guest: string | null; hidden: boolean; ext: string; at: string; video?: string };
 
 /** Recharge les photos régulièrement, en gardant la première adresse de chaque image
  *  pour que le navigateur ne la retélécharge pas à chaque passage. */
@@ -11,7 +11,7 @@ export function usePhotos(slug: string, o: { every: number; limit?: number; admi
   const [error, setError] = useState("");
   const [closed, setClosed] = useState<boolean | null>(null); // inconnu avant la première réponse
   const signature = useRef("");
-  const urls = useRef(new Map<string, { url: string; at: number }>());
+  const urls = useRef(new Map<string, { url: string; video?: string; at: number }>());
 
   const refresh = useCallback(async () => {
     if (adminKey === null) return false;
@@ -26,8 +26,8 @@ export function usePhotos(slug: string, o: { every: number; limit?: number; admi
         (d.photos as Pic[]).map((p) => {
           const old = urls.current.get(p.id);
           // Les adresses signées durent 6 h : on les renouvelle au bout de 5 h.
-          if (old && now - old.at < 5 * 3600_000) return { ...p, url: old.url };
-          urls.current.set(p.id, { url: p.url, at: now });
+          if (old && now - old.at < 5 * 3600_000) return { ...p, url: old.url, video: old.video };
+          urls.current.set(p.id, { url: p.url, video: p.video, at: now });
           return p;
         }),
       );

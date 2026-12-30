@@ -32,6 +32,9 @@ export function Slideshow({ photos, onClose }: { photos: Pic[]; onClose: () => v
   const [seed] = useState(() => String(Math.random()));
   const dialog = useRef<HTMLDialogElement>(null);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const clip = useRef<HTMLVideoElement>(null); // la vidéo au premier plan
+  const bar = useRef<HTMLSpanElement>(null); // la barre de progression d'une vidéo
+  const muted = useRef(false); // le choix du son suit d'une vidéo à l'autre
   const start = useRef<number | null>(null);
   const tapped = useRef(false); // au doigt : les commandes étaient déjà visibles quand on a touché
 
@@ -55,7 +58,7 @@ export function Slideshow({ photos, onClose }: { photos: Pic[]; onClose: () => v
     idle.current = setTimeout(() => setActive(false), 5000);
   }
 
-  const onControls = (t: EventTarget) => t instanceof Element && !!t.closest("[data-controls]");
+  const onControls = (t: EventTarget) => t instanceof Element && !!t.closest("[data-controls], video");
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -75,6 +78,33 @@ export function Slideshow({ photos, onClose }: { photos: Pic[]; onClose: () => v
   useEffect(() => {
     if (nextUrl) new Image().src = nextUrl;
   }, [nextUrl]);
+
+  // Lecture et pause suivent celles du diaporama. Si le navigateur refuse de démarrer avec le son, on le coupe.
+  useEffect(() => {
+    const v = clip.current;
+    if (!v) return;
+    if (!playing) return v.pause();
+    if (v.ended) v.currentTime = 0;
+    v.muted = muted.current;
+    v.play().catch((e: DOMException) => {
+      if (e.name !== "NotAllowedError") return;
+      v.dataset.forced = "1"; // coupure imposée : ne pas la retenir comme un choix
+      v.muted = true;
+      v.play().catch(() => {});
+    });
+  }, [playing, pic?.id]);
+
+  // La barre d'une vidéo suit la lecture image par image : « timeupdate » ne passe que quatre fois par seconde.
+  useEffect(() => {
+    let frame = 0;
+    const draw = () => {
+      const v = clip.current;
+      if (v && bar.current) bar.current.style.transform = `scaleX(${v.currentTime / v.duration || 0})`;
+      frame = requestAnimationFrame(draw);
+    };
+    if (pic?.video) draw();
+    return () => cancelAnimationFrame(frame);
+  }, [pic?.id, pic?.video]);
 
   if (!pic) return null;
   const prints = settings.style === "prints";
@@ -104,6 +134,7 @@ export function Slideshow({ photos, onClose }: { photos: Pic[]; onClose: () => v
       }}
       onKeyDown={(e) => {
         wake();
+        if (e.target instanceof HTMLVideoElement) return; // les flèches et l'espace pilotent alors la vidéo
         if (e.key === "ArrowRight") go(1);
         if (e.key === "ArrowLeft") go(-1);
         if (e.key === " " && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setPlaying((p) => !p); }
@@ -112,19 +143,31 @@ export function Slideshow({ photos, onClose }: { photos: Pic[]; onClose: () => v
     >
       {pile.map((p) => {
         const top = p.id === pic.id;
-        const tilt = prints ? (hash(p.id) % 9) - 4 : 0;
+        const tilt = prints && !p.video ? (hash(p.id) % 9) - 4 : 0; // une vidéo reste droite, pour ses commandes
         return (
           <div key={p.id} aria-hidden={!top} className={`absolute inset-0 grid place-items-center pb-44 pt-14 sm:pb-24 [@media(max-height:500px)]:py-2 ${prints ? "slide-drop" : "slide-fade"}`}>
             <figure
               style={{ rotate: `${tilt}deg` }}
               className={`transition-[filter,opacity] duration-700 ${prints ? "rounded-card bg-cream p-2.5 pb-0 text-ink shadow-[0_30px_60px_-20px_rgb(0_0_0/0.8)] sm:p-4 sm:pb-0" : ""} ${top ? "" : prints ? "brightness-[0.45]" : "opacity-0"}`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.url} alt={top ? alt(p) : ""}
-                ref={(el) => { if (el?.complete) mark(p.id); }} onLoad={() => mark(p.id)} onError={() => mark(p.id)}
-                className="max-h-[calc(100dvh-19rem)] max-w-[86vw] rounded-control sm:max-h-[calc(100dvh-15rem)] [@media(max-height:500px)]:max-h-[calc(100dvh-6rem)]"
-              />
+              {top && p.video ? (
+                // Avec le son, et jouée en entier avant de passer à la suite.
+                <video
+                  ref={clip} src={p.video} poster={p.url} controls playsInline preload="auto"
+                  onPlay={() => setPlaying(true)}
+                  onPause={(e) => { if (!e.currentTarget.ended && e.currentTarget.isConnected) setPlaying(false); }}
+                  onVolumeChange={(e) => { const v = e.currentTarget; if (v.dataset.forced) delete v.dataset.forced; else muted.current = v.muted; }}
+                  onEnded={() => { if (ordered.length > 1) go(1); else setPlaying(false); }}
+                  className="max-h-[calc(100dvh-19rem)] min-w-[min(86vw,20rem)] max-w-[86vw] rounded-control sm:max-h-[calc(100dvh-15rem)] [@media(max-height:500px)]:max-h-[calc(100dvh-6rem)]"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={p.url} alt={top ? alt(p) : ""}
+                  ref={(el) => { if (el?.complete && !p.video) mark(p.id); }} onLoad={() => { if (!p.video) mark(p.id); }} onError={() => mark(p.id)}
+                  className="max-h-[calc(100dvh-19rem)] max-w-[86vw] rounded-control sm:max-h-[calc(100dvh-15rem)] [@media(max-height:500px)]:max-h-[calc(100dvh-6rem)]"
+                />
+              )}
               <figcaption className={`truncate text-center font-display text-2xl leading-none sm:text-3xl [@media(max-height:500px)]:text-xl ${prints ? "py-3" : "pt-4"}`}>
                 {who(p)}
               </figcaption>
@@ -133,7 +176,10 @@ export function Slideshow({ photos, onClose }: { photos: Pic[]; onClose: () => v
         );
       })}
 
-      {ready.has(pic.id) && ordered.length > 1 && (
+      {pic.video && (
+        <span key={pic.id} ref={bar} aria-hidden className="absolute inset-x-0 top-0 h-1 origin-left bg-lilac" style={{ transform: "scaleX(0)" }} />
+      )}
+      {!pic.video && ready.has(pic.id) && ordered.length > 1 && (
         <span
           key={pic.id} aria-hidden onAnimationEnd={() => go(1)}
           className="slide-timer absolute inset-x-0 top-0 h-1 origin-left bg-lilac"

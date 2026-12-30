@@ -4,16 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { usePhotos } from "@/lib/client";
 import { APP_NAME } from "@/lib/config";
 import { useUploads } from "@/lib/upload";
+import { countMedia } from "@/lib/count";
+import { useFileDrop } from "@/lib/use-drop";
+import { DropVeil } from "./drop-veil";
 import { Logo } from "./logo";
 import { Thumb } from "./photo-viewer";
 import { Toasts, useToasts } from "./toasts";
 import { UploadList } from "./upload-list";
 
-export function Guest({ slug, name, closed: initial }: { slug: string; name: string; closed: boolean }) {
+export function Guest({ slug, name, closed: initial, wall }: { slug: string; name: string; closed: boolean; wall: boolean }) {
   const { photos, closed: live, error, refresh } = usePhotos(slug, { every: 20_000 });
   const closed = live ?? initial;
   const [guest, setGuest] = useState("");
-  const [dragging, setDragging] = useState(false);
   const { push, list } = useToasts();
   const library = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -36,25 +38,17 @@ export function Guest({ slug, name, closed: initial }: { slug: string; name: str
     send(all);
   }
 
-  // Sur ordinateur, on peut aussi glisser les photos n'importe où sur la page.
-  function drop(ev: React.DragEvent) {
-    if (!ev.dataTransfer.types.includes("Files")) return;
-    ev.preventDefault();
-    setDragging(false);
+  // Sur ordinateur, on peut aussi glisser les fichiers n'importe où sur la page.
+  const dragging = useFileDrop(closed ? null : (files) => {
     if (sending) push("Attends la fin de l'envoi en cours.");
-    else send([...ev.dataTransfer.files]);
-  }
+    else send(files);
+  });
 
   const total = photos?.length ?? 0;
   const latest = photos?.slice(0, 4) ?? [];
 
   return (
-    <div
-      onDragOver={(e) => { if (!closed && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
-      onDrop={drop}
-      className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 pb-10 pt-3 lg:max-w-5xl lg:px-8 lg:pt-6"
-    >
+    <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 pb-10 pt-3 lg:max-w-5xl lg:px-8 lg:pt-6">
       <header className="flex justify-center lg:justify-start">
         <Logo className="text-[2.5rem]!" />
       </header>
@@ -86,13 +80,13 @@ export function Guest({ slug, name, closed: initial }: { slug: string; name: str
             />
           </label>
 
-          <input ref={library} type="file" multiple accept="image/*" onChange={pick} className="hidden" aria-label="Choisir des photos" />
+          <input ref={library} type="file" multiple accept="image/*,video/*" onChange={pick} className="hidden" aria-label="Choisir des photos ou des vidéos" />
           <input ref={camera} type="file" accept="image/*" capture="environment" onChange={pick} className="hidden" aria-label="Prendre une photo" />
 
           <div className="flex flex-col gap-4 p-1.5">
             <button className="btn btn-primary py-4 text-lg" disabled={sending} onClick={() => library.current?.click()}>
               <span aria-hidden className="aperture" />
-              {sending ? "Envoi en cours…" : "Ajouter mes photos"}
+              {sending ? "Envoi en cours…" : "Ajouter photos et vidéos"}
             </button>
             {/* La prise de vue directe n'a de sens qu'avec un écran tactile. */}
             <button className="btn btn-secondary hidden pointer-coarse:inline-flex" disabled={sending} onClick={() => camera.current?.click()}>
@@ -112,7 +106,7 @@ export function Guest({ slug, name, closed: initial }: { slug: string; name: str
         </div>
 
         <div className="mt-10 flex flex-col gap-4 lg:mt-0">
-          {!closed && (
+          {!closed && wall && (
           <section className="on-dark rounded-card bg-night p-5 text-paper">
             <h2 className="font-display text-3xl">Sur le grand écran</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-paper/75">
@@ -135,7 +129,7 @@ export function Guest({ slug, name, closed: initial }: { slug: string; name: str
             )}
             <div className="mt-4 p-1.5">
               <Link href={`/e/${slug}/album`} className="btn btn-secondary w-full">
-                Voir l&apos;album{total > 0 && ` (${total} photo${total > 1 ? "s" : ""})`}
+                Voir l&apos;album{total > 0 && ` (${countMedia(photos!)})`}
               </Link>
             </div>
           </section>
@@ -147,11 +141,7 @@ export function Guest({ slug, name, closed: initial }: { slug: string; name: str
         Tu organises un événement ? <Link href="/" className="link-line link-rest font-bold text-ink">Fais pareil avec {APP_NAME}</Link>
       </footer>
 
-      {dragging && (
-        <div aria-hidden className="pointer-events-none fixed inset-3 z-30 grid place-items-center rounded-card border-2 border-dashed border-iris bg-paper/90">
-          <p className="font-display text-5xl">Lâche tes photos ici.</p>
-        </div>
-      )}
+      {dragging && <DropVeil />}
       <Toasts {...list} />
     </div>
   );

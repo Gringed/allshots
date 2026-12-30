@@ -9,6 +9,7 @@ import { PhotoViewer } from "./photo-viewer";
 import { Slideshow } from "./slideshow";
 import { Toasts, useToasts } from "./toasts";
 import { zipPhotos } from "@/lib/zip";
+import { isVideo } from "@/lib/config";
 
 // Passe par un blob : l'attribut « download » est ignoré pour un autre domaine.
 function save(blob: Blob, filename: string) {
@@ -22,9 +23,9 @@ function save(blob: Blob, filename: string) {
 
 // Enregistre la photo affichée sur l'appareil.
 async function keep(p: Pic) {
-  const res = await fetch(p.url, { cache: "no-store" });
+  const res = await fetch(p.video ?? p.url, { cache: "no-store" });
   if (!res.ok) throw new Error();
-  save(await res.blob(), `photo-${p.id.slice(0, 8)}.jpg`);
+  save(await res.blob(), `photo-${p.id.slice(0, 8)}.${p.video ? p.ext : "jpg"}`);
 }
 
 export function GuestAlbum({ slug, name, closed: initial, album }: { slug: string; name: string; closed: boolean; album: boolean }) {
@@ -84,10 +85,13 @@ export function GuestAlbum({ slug, name, closed: initial, album }: { slug: strin
               {total > 0 && (
                 <dl className="mt-6 flex divide-x divide-paper/15">
                   {[
-                    [total, total > 1 ? "photos" : "photo"],
+                    ...[["photo", false], ["vidéo", true]].flatMap(([word, video]) => {
+                      const n = photos!.filter((p) => isVideo(p.ext) === video).length;
+                      return n ? [[n, n > 1 ? `${word}s` : (word as string)]] : [];
+                    }),
                     ...(authors.length ? [[authors.length, authors.length > 1 ? "photographes" : "photographe"]] : []),
                   ].map(([n, label]) => (
-                    <div key={label} className="flex flex-col-reverse px-5 first:pl-0">
+                    <div key={String(label)} className="flex flex-col-reverse px-5 first:pl-0">
                       <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-paper/55">{label}</dt>
                       <dd className="font-display text-4xl leading-none tabular-nums sm:text-5xl">{n}</dd>
                     </div>
@@ -112,7 +116,7 @@ export function GuestAlbum({ slug, name, closed: initial, album }: { slug: strin
                   )}
                   <button className="btn btn-secondary" disabled={Boolean(zip)} onClick={downloadAll}>
                     <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11m0 0-5-5m5 5 5-5M5 20h14" /></svg>
-                    {zip ? (zip.total ? `Préparation… ${zip.done} / ${zip.total}` : "Préparation…") : chosen ? `Télécharger les photos de ${chosen}` : "Tout télécharger"}
+                    {zip ? (zip.total ? `Préparation… ${zip.done} / ${zip.total}` : "Préparation…") : chosen ? `Tout télécharger (${chosen})` : "Tout télécharger"}
                   </button>
                 </div>
               )}
@@ -184,7 +188,7 @@ export function GuestAlbum({ slug, name, closed: initial, album }: { slug: strin
         current={shown.find((p) => p.id === open)} list={shown} onOpen={setOpen}
         action={(p) => (
           <button className="btn btn-primary text-sm" onClick={() => keep(p).catch(() => push("Impossible d'enregistrer la photo."))}>
-            Enregistrer la photo
+            {p.video ? "Enregistrer la vidéo" : "Enregistrer la photo"}
           </button>
         )}
       />

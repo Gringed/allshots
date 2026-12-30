@@ -20,7 +20,7 @@ export const supabaseStore: Db = {
   },
   async getEvent(slug) {
     const { data, error } = await db()
-      .from("events").select("id,slug,name,admin_hash,closed,album").eq("slug", slug).maybeSingle();
+      .from("events").select("*").eq("slug", slug).maybeSingle();
     check(error);
     return data as Ev | null;
   },
@@ -34,11 +34,25 @@ export const supabaseStore: Db = {
     // Les lignes des photos partent avec l'événement (« on delete cascade »).
     check((await db().from("events").delete().eq("id", e.id)).error);
   },
-  async countPhotos(eventId) {
-    const { count, error } = await db()
-      .from("photos").select("id", { count: "exact", head: true }).eq("event_id", eventId);
+  async usage(eventId) {
+    const recent = new Date(Date.now() - 3600_000).toISOString();
+    let files = 0;
+    let bytes = 0;
+    for (;;) {
+      const { data, error } = await db()
+        .from("photos").select("size").eq("event_id", eventId)
+        .or(`ready.eq.true,created_at.gt.${recent}`)
+        .order("id").range(files, files + 999);
+      check(error);
+      files += data?.length ?? 0;
+      bytes += (data ?? []).reduce((t, p) => t + Number(p.size ?? 0), 0);
+      if ((data?.length ?? 0) < 1000) return { files, bytes };
+    }
+  },
+  async expired(now) {
+    const { data, error } = await db().from("events").select("*").lt("expires_at", now).limit(100);
     check(error);
-    return count ?? 0;
+    return (data ?? []) as Ev[];
   },
   async addPhotos(p) {
     check((await db().from("photos").insert(p)).error);

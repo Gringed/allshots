@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Pic } from "@/lib/client";
+import { isVideo } from "@/lib/config";
 import { GridSkeleton } from "./admin-skeleton";
 import { alt, PhotoViewer, Thumb, who } from "./photo-viewer";
 
@@ -25,7 +26,7 @@ export function PhotoGallery({ photos, busy, onToggle, empty }: Props) {
   return (
     <section aria-labelledby="titre-photos">
       <div className="mb-4 flex min-h-12 flex-wrap items-center justify-between gap-3">
-        <h2 id="titre-photos" className="font-display text-4xl">Les photos</h2>
+        <h2 id="titre-photos" className="font-display text-4xl">{photos?.some((p) => isVideo(p.ext)) ? "Photos et vidéos" : "Les photos"}</h2>
         {hidden > 0 && (
           <div role="group" aria-label="Filtrer les photos" className="flex gap-1 rounded-control bg-ink/5 p-1">
             <button aria-pressed={!filtering} className={tab(!filtering)} onClick={() => setOnlyHidden(false)}>Toutes</button>

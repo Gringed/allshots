@@ -2,10 +2,11 @@
 import { useRef, useState } from "react";
 
 /** La suppression de l'événement : on rappelle ce qu'on perd avant de laisser faire. */
-export function DeleteDialog({ name, album, count, onDownload, onDelete }: {
+export function DeleteDialog({ name, album, content, onDownload, onDelete }: {
   name: string;
   album: boolean;
-  count: number;
+  /** Ce qui va disparaître (« 3 photos · 1 vidéo »), vide s'il n'y a rien. */
+  content: string;
   /** Absent quand il n'y a rien à télécharger. */
   onDownload?: () => void;
   onDelete: () => Promise<void>;
@@ -43,12 +44,12 @@ export function DeleteDialog({ name, album, count, onDownload, onDelete }: {
             Supprimer «&nbsp;{name}&nbsp;»&nbsp;?
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-mist">
-            {count > 0 ? <><strong className="text-ink">{count} photo{count > 1 ? "s" : ""}</strong>, {album ? "" : "le QR code "}et tous les liens </> : <>{album ? "Tous les liens " : "Le QR code et tous les liens "}</>}
+            {content ? <><strong className="text-ink">{content}</strong>, {album ? "" : "le QR code "}et tous les liens </> : <>{album ? "Tous les liens " : "Le QR code et tous les liens "}</>}
             disparaîtront pour tout le monde. Impossible de revenir en arrière.
           </p>
           {onDownload && (
             <button onClick={() => { close(); onDownload(); }} disabled={busy} className="mt-3 text-sm font-semibold text-iris">
-              <span className="link-line link-rest">Télécharger les photos d&apos;abord</span>
+              <span className="link-line link-rest">Tout télécharger d&apos;abord</span>
             </button>
           )}
           <div className="mt-6 flex w-full flex-col gap-4 p-1.5">

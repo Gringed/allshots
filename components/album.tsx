@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Pic } from "@/lib/client";
-import { alt } from "./photo-viewer";
+import { alt, PlayBadge } from "./photo-viewer";
 
 const day = (p: Pic) => new Date(p.at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 
@@ -31,6 +31,7 @@ function Print({ pic, onOpen }: { pic: Pic; onOpen: (id: string) => void }) {
             className={`h-full w-full object-cover transition-[opacity,filter] duration-500 hover:brightness-110 ${ratio ? "opacity-100" : "opacity-0"}`}
           />
         )}
+        {pic.video && <PlayBadge />}
       </button>
     </li>
   );

@@ -7,7 +7,8 @@ export async function zipPhotos(list: Pic[], onProgress: (done: number, total: n
   let n = 0;
   async function* files() {
     for (const p of ordered) {
-      const res = await fetch(p.url);
+      // Sans le cache : une vidéo déjà lue à l'écran y est sans autorisation CORS, et la relecture échouerait.
+      const res = await fetch(p.url, { cache: "no-store" });
       if (!res.ok) throw new Error();
       onProgress(++n, ordered.length);
       const who = (p.guest ?? "photo").normalize("NFD").replace(/[^a-zA-Z0-9]+/g, "") || "photo";

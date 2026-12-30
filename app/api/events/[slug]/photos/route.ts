@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { fail, isAdmin } from "@/lib/auth";
-import { MAX_FILES_PER_REQUEST, MAX_FILE_MB, MAX_PHOTOS_PER_EVENT, TYPES } from "@/lib/config";
+import { isVideo, maxBytes, MAX_FILES_PER_REQUEST, MAX_PHOTOS_PER_EVENT, TYPES } from "@/lib/config";
+import { planOf } from "@/lib/plans";
 import { original, store, thumb, type Photo } from "@/lib/store";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -16,16 +17,22 @@ export async function GET(req: Request, c: Ctx) {
   const q = new URL(req.url).searchParams;
   const asked = Number(q.get("limit")) || MAX_PHOTOS_PER_EVENT;
   const limit = Math.min(Math.max(1, Math.floor(asked)), MAX_PHOTOS_PER_EVENT);
-  const full = q.get("originals") === "1";
+  const download = q.get("originals") === "1";
+  const full = download && planOf(e.plan).originals; // sinon, le zip contient les photos réduites
 
   const rows = await store().list(e.id, { hidden: admin, limit });
-  const urls = await store().viewUrls(rows.map(full ? original : thumb));
+  // Une vidéo n'a pas de version réduite : son téléchargement donne le fichier.
+  const urls = await store().viewUrls(rows.map((p) => (full || (download && isVideo(p.ext)) ? original(p) : thumb(p))));
+  // Une vidéo s'affiche avec sa vignette, et se lit depuis son fichier.
+  const clips = rows.filter((p) => isVideo(p.ext));
+  const clipUrls = await store().viewUrls(clips.map(original));
+  const video = new Map(clips.map((p, i) => [p.id, clipUrls[i]]));
   return Response.json(
     {
       name: e.name,
       closed: Boolean(e.closed),
       photos: rows.map((p, i) => ({
-        id: p.id, url: urls[i], guest: p.guest, hidden: p.hidden, ext: p.ext, at: p.created_at,
+        id: p.id, url: urls[i], guest: p.guest, hidden: p.hidden, at: p.created_at, ext: download && !full && !isVideo(p.ext) ? "jpg" : p.ext, video: video.get(p.id),
       })),
     },
     { headers: { "Cache-Control": "no-store" } },
@@ -45,15 +52,19 @@ export async function POST(req: Request, c: Ctx) {
     return fail(400, "Liste de photos invalide.");
   for (const f of list) {
     if (!Object.hasOwn(TYPES, String(f?.type))) return fail(400, "Format non accepté.");
-    if (!(f.size > 0 && f.size <= MAX_FILE_MB * 1024 * 1024))
-      return fail(400, `Photo trop lourde (${MAX_FILE_MB} Mo maximum).`);
+    const max = maxBytes(TYPES[f.type]);
+    if (!(f.size > 0 && f.size <= max)) return fail(400, `Fichier trop lourd (${max / 1024 / 1024} Mo maximum).`);
   }
-  if ((await store().countPhotos(e.id)) + list.length > MAX_PHOTOS_PER_EVENT)
-    return fail(409, "L'album est plein.");
+  const plan = planOf(e.plan);
+  const used = await store().usage(e.id);
+  if (used.files + list.length > Math.min(plan.maxFiles, MAX_PHOTOS_PER_EVENT))
+    return fail(409, `L'album est plein (${Math.min(plan.maxFiles, MAX_PHOTOS_PER_EVENT)} fichiers maximum).`);
+  if (used.bytes + list.reduce((t, f) => t + f.size, 0) > plan.maxBytes)
+    return fail(409, "L'album est plein : plus assez de place.");
 
   const guest = typeof body.guest === "string" ? body.guest.trim().slice(0, 30) || null : null;
   const rows: Photo[] = list.map((f) => ({
-    id: randomUUID(), event_id: e.id, ext: TYPES[f.type], guest,
+    id: randomUUID(), event_id: e.id, ext: TYPES[f.type], size: f.size, guest,
     hidden: false, ready: false, created_at: new Date().toISOString(),
   }));
   await store().addPhotos(rows);
